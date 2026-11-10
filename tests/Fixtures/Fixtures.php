@@ -105,3 +105,54 @@ class DemoServer extends Server
 
     protected array $resources = [GuidelinesResource::class];
 }
+
+/** Counts executions, so a test can prove a denied tool did not run. */
+final class Executions
+{
+    public static int $count = 0;
+}
+
+/** Ability required by attribute, and NO `GuardsAbilities` trait: only the middleware can deny it. */
+#[RequiresAbility('posts:write')]
+class BareAttributeTool extends Tool
+{
+    public function handle(Request $request): Response
+    {
+        Executions::$count++;
+
+        return Response::text('bare-attribute');
+    }
+}
+
+/** Ability required only through `mcp-guard.abilities`, and NO trait. */
+class BareConfigTool extends Tool
+{
+    public function handle(Request $request): Response
+    {
+        Executions::$count++;
+
+        return Response::text('bare-config');
+    }
+}
+
+/** Not declared in `$tools`: registered at runtime by `BareServer::boot()`. */
+class DynamicTool extends Tool
+{
+    public function handle(Request $request): Response
+    {
+        Executions::$count++;
+
+        return Response::text('dynamic');
+    }
+}
+
+/** Tools without the trait: the middleware is the only guard. */
+class BareServer extends Server
+{
+    protected array $tools = [BareAttributeTool::class, BareConfigTool::class];
+
+    protected function boot(): void
+    {
+        $this->tools[] = DynamicTool::class;
+    }
+}

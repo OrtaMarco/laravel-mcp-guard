@@ -13,7 +13,9 @@ use Laravel\Sanctum\SanctumServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 use OrtaMarco\McpGuard\Events\McpCallAudited;
 use OrtaMarco\McpGuard\McpGuardServiceProvider;
+use OrtaMarco\McpGuard\Tests\Fixtures\BareServer;
 use OrtaMarco\McpGuard\Tests\Fixtures\DemoServer;
+use OrtaMarco\McpGuard\Tests\Fixtures\Executions;
 use OrtaMarco\McpGuard\Tests\Fixtures\TestUser;
 
 abstract class TestCase extends Orchestra
@@ -46,6 +48,9 @@ abstract class TestCase extends Orchestra
         Route::group([], function (): void {
             Mcp::web('/mcp', DemoServer::class)
                 ->middleware(['auth:sanctum', 'mcp-guard:'.DemoServer::class]);
+
+            Mcp::web('/mcp-bare', BareServer::class)
+                ->middleware(['auth:sanctum', 'mcp-guard:'.BareServer::class]);
         });
     }
 
@@ -54,6 +59,7 @@ abstract class TestCase extends Orchestra
         parent::setUp();
 
         $this->audited = [];
+        Executions::$count = 0;
         Event::listen(McpCallAudited::class, function (McpCallAudited $event): void {
             $this->audited[] = $event;
         });
@@ -74,11 +80,11 @@ abstract class TestCase extends Orchestra
      * @param  array<string, mixed>  $params
      * @param  array<string, string>  $headers
      */
-    protected function rpc(string $method, array $params = [], array $headers = []): \Illuminate\Testing\TestResponse
+    protected function rpc(string $method, array $params = [], array $headers = [], string $uri = '/mcp'): \Illuminate\Testing\TestResponse
     {
         // The request guard caches the resolved user; a new token must be resolved afresh.
         $this->app['auth']->forgetGuards();
 
-        return $this->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params], $headers + ['Accept' => 'application/json']);
+        return $this->postJson($uri, ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => $params], $headers + ['Accept' => 'application/json']);
     }
 }

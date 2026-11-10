@@ -9,7 +9,8 @@ a denied call leaves no trace, and there is no per-token rate limit. This packag
 
 - **Sanctum abilities per tool, prompt or resource**, declared with a PHP attribute (or a config map).
 - **Hidden, not just rejected**: a token that lacks the ability does not see the primitive in `tools/list`
-  (`prompts/list`, `resources/list`) and cannot call it; the server answers "not found".
+  (`prompts/list`, `resources/list`) and cannot call it; the server answers "not found". For `tools/call` the
+  middleware denies by itself, so a tool is protected even if it does not use the trait.
 - **Rate limit per token** for `tools/call`, global and per tool.
 - **Audit** of write calls **and of denied attempts** (the ones laravel/mcp answers with "not found" before any
   of your code runs), through an event and a log channel.
@@ -59,12 +60,22 @@ Abilities can also live in config, keyed by the primitive's `name()`; config win
 'abilities' => ['publish-post' => ['posts:write', 'posts:publish']],
 ```
 
-Route middleware (after the auth middleware) for rate limiting and audit; pass the server class:
+Route middleware (after the auth middleware) for denial, rate limiting and audit; pass the server class:
 
 ```php
 Mcp::web('/mcp', MyServer::class)
     ->middleware(['auth:sanctum', 'mcp-guard:'.MyServer::class]);
 ```
+
+With the middleware in place, a `tools/call` whose token lacks the tool's abilities (attribute **or** config map) is
+answered by the middleware itself with the same JSON-RPC error laravel/mcp gives a missing tool
+(`-32602`, `Tool [x] not found.`) and never reaches the tool, trait or not. The trait is still what hides the tool
+from `tools/list` (and what protects prompts and resources, which the middleware does not intercept). Each denial
+is audited once.
+
+**Batches.** If a request is a JSON-RPC batch (an array) and any `tools/call` in it is denied, the whole batch is
+rejected with a single `-32600` error and none of its calls runs (laravel/mcp 1.0 does not execute batches itself;
+this keeps the guard safe if a transport does).
 
 ```php
 $user->createToken('reporting-agent', ['posts:read'])->plainTextToken;   // sees and calls read tools only
@@ -99,7 +110,12 @@ Artisan itself. A routed request with no authenticated user is always denied.
 
 - The guard enforces what the token's abilities say; it does not issue tokens or define your ability names.
 - Users without Sanctum's `HasApiTokens` (`tokenCan`) are denied for any gated primitive (fail closed).
-- The middleware reads tools from the server's declared `$tools` property; tools added at runtime are not audited.
+- Without the `mcp-guard` middleware on the route, only the trait protects a tool: add the middleware.
+- The middleware discovers tools from the server's declared `$tools` property (by reflection). A tool registered
+  at runtime (e.g. appended in `boot()`) is not discovered: it is still rate limited by name and denied if its
+  name is in `mcp-guard.abilities` (fail closed), but a `#[RequiresAbility]` attribute on it is invisible to the
+  middleware, its allowed calls are not audited, and only the trait can enforce that attribute. For such tools,
+  declare the abilities in config or use the trait.
 - A write is "any tool not annotated `#[IsReadOnly]`". Annotate your read tools.
 - Audit outcome `called` means the call was authorized and dispatched, not that the tool succeeded.
 - Only `tools/call` is rate limited and audited; hidden prompts and resources are still hidden and uncallable.

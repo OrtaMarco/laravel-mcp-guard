@@ -31,6 +31,13 @@ Mcp::web('/mcp', MyServer::class)
     ->middleware(['auth:sanctum', 'mcp-guard:'.MyServer::class]);
 ```
 
+El middleware niega por sí mismo: un `tools/call` cuyo token no tiene las abilities de la tool (atributo o mapa en
+config) se responde con el mismo error JSON-RPC que laravel/mcp da a una tool inexistente (`-32602`,
+`Tool [x] not found.`) y nunca llega a la tool, use o no el trait. El trait sigue siendo lo que la oculta de
+`tools/list` y lo que protege prompts y resources. En un lote JSON-RPC, si alguna llamada está denegada se rechaza
+el lote entero (error `-32600`) y no se ejecuta ninguna. Las tools registradas en tiempo de ejecución no se
+descubren: solo las cubre el mapa `mcp-guard.abilities` (por nombre); un atributo sobre ellas solo lo aplica el trait.
+
 El mapa `mcp-guard.abilities` en config (por `name()` de la pieza) tiene prioridad sobre el atributo.
 `rate_limit.per_minute` limita por token; `rate_limit.tools` fija un tope extra por tool. Al excederlo responde
 HTTP 429 con `Retry-After`; los intentos denegados también cuentan.

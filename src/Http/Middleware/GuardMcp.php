@@ -22,9 +22,18 @@ use Symfony\Component\HttpFoundation\Response;
  *     Mcp::web('/mcp', MyServer::class)
  *         ->middleware(['auth:sanctum', 'mcp-guard:'.MyServer::class]);
  *
- * It does not decide visibility (that is `GuardsAbilities`); it records the calls
- * laravel/mcp answers with "not found" before they reach any tool, which is
- * exactly the attempt worth seeing, and it never blocks one except for rate limits.
+ * It also DENIES: a call whose token lacks the tool's abilities (attribute or
+ * `mcp-guard.abilities`) is answered here with the same JSON-RPC error laravel/mcp
+ * gives a tool that does not exist ("Tool [x] not found.", -32602), and never reaches
+ * the tool. So a tool is protected even without the `GuardsAbilities` trait; the trait
+ * stays useful to hide the tool from `tools/list`. A denial is audited once, here.
+ *
+ * Batches (a JSON array of requests): if any `tools/call` in it is denied the WHOLE
+ * batch is rejected with a single -32600 error and nothing runs. Rate limiting still
+ * answers 429 first. (laravel/mcp 1.0 does not execute batches itself.)
+ *
+ * Tools registered at runtime are not discovered (see `tools()`); for those only the
+ * `mcp-guard.abilities` config map applies, by name, and calls are not audited as `called`.
  */
 final class GuardMcp
 {
@@ -47,9 +56,10 @@ final class GuardMcp
 
         $actor = $this->guard->actor($request);
         $allowed = [];
+        $denied = [];
 
-        foreach ($calls as [$name, $arguments, $tool]) {
-            $abilities = $tool !== null ? $this->guard->abilitiesFor($tool) : [];
+        foreach ($calls as [$name, $arguments, $tool, $id]) {
+            $abilities = $tool !== null ? $this->guard->abilitiesFor($tool) : $this->guard->configuredAbilitiesFor($name);
 
             if (($retryAfter = $this->hit($actor['key'], $name)) !== null) {
                 $this->audit($request, $actor, $name, 'denied', 'rate_limited', $arguments, $abilities);
@@ -61,17 +71,25 @@ final class GuardMcp
                 );
             }
 
-            if ($tool === null) {
-                continue; // unknown tool: laravel/mcp answers "not found".
-            }
+            $permitted = $tool !== null
+                ? $this->guard->allows($tool, $request->user(), $request)
+                : $this->guard->allowsAbilities($abilities, $request->user(), $request);
 
-            if (! $this->guard->allows($tool, $request->user(), $request)) {
+            if (! $permitted) {
                 $this->audit($request, $actor, $name, 'denied', 'missing_ability', $arguments, $abilities);
+                $denied[] = [$name, $id];
 
                 continue;
             }
 
-            $allowed[] = [$name, $arguments, $tool, $abilities];
+            if ($tool !== null) {
+                $allowed[] = [$name, $arguments, $tool, $abilities];
+            }
+            // unknown tool: laravel/mcp answers "not found" (or runs a runtime-registered one).
+        }
+
+        if ($denied !== []) {
+            return $this->deny($denied, $this->isBatch($request));
         }
 
         $response = $next($request);
@@ -86,7 +104,37 @@ final class GuardMcp
     }
 
     /**
-     * @return list<array{0: string, 1: array<string, mixed>, 2: Tool|null}>
+     * Same answer laravel/mcp gives for a tool that does not exist, so a denied tool
+     * is indistinguishable from a missing one. A batch is rejected as a whole.
+     *
+     * @param  list<array{0: string, 1: mixed}>  $denied  name and JSON-RPC id of each denied call
+     */
+    private function deny(array $denied, bool $batch): Response
+    {
+        if ($batch) {
+            return response()->json(['jsonrpc' => '2.0', 'id' => null, 'error' => [
+                'code' => -32600,
+                'message' => 'Invalid Request: the batch contains a call that is not allowed; none was executed.',
+            ]]);
+        }
+
+        [$name, $id] = $denied[0];
+
+        return response()->json(['jsonrpc' => '2.0', 'id' => is_int($id) || is_string($id) ? $id : null, 'error' => [
+            'code' => -32602,
+            'message' => "Tool [{$name}] not found.",
+        ]]);
+    }
+
+    private function isBatch(Request $request): bool
+    {
+        $payload = $request->json()->all();
+
+        return $payload !== [] && array_is_list($payload);
+    }
+
+    /**
+     * @return list<array{0: string, 1: array<string, mixed>, 2: Tool|null, 3: mixed}>
      */
     private function toolCalls(Request $request, string $server): array
     {
@@ -102,7 +150,7 @@ final class GuardMcp
             $name = (string) ($message['params']['name'] ?? '');
             $arguments = $message['params']['arguments'] ?? [];
 
-            $calls[] = [$name, is_array($arguments) ? $arguments : [], $this->tools($server)[$name] ?? null];
+            $calls[] = [$name, is_array($arguments) ? $arguments : [], $this->tools($server)[$name] ?? null, $message['id'] ?? null];
         }
 
         return $calls;

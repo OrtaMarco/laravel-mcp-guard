@@ -39,10 +39,27 @@ final class Guard
         return self::$attributeAbilities[$primitive::class] ??= $this->readAttributes($primitive);
     }
 
+    /**
+     * Abilities the config map demands for a name, when there is no instance to read
+     * an attribute from (a tool the middleware could not discover).
+     *
+     * @return list<string>
+     */
+    public function configuredAbilitiesFor(string $name): array
+    {
+        return array_values((array) ($this->config->get('mcp-guard.abilities', [])[$name] ?? []));
+    }
+
     public function allows(Primitive $primitive, ?Authenticatable $user = null, ?HttpRequest $request = null): bool
     {
-        $abilities = $this->abilitiesFor($primitive);
+        return $this->allowsAbilities($this->abilitiesFor($primitive), $user, $request);
+    }
 
+    /**
+     * @param  list<string>  $abilities
+     */
+    public function allowsAbilities(array $abilities, ?Authenticatable $user = null, ?HttpRequest $request = null): bool
+    {
         if ($abilities === []) {
             return true;
         }
