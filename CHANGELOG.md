@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 0.1.1 — 2026-12-27
 
 - **Security fix:** the `mcp-guard` middleware now denies by itself. Before, a `tools/call` without the required ability was logged as `denied / missing_ability` but still executed unless the tool used the `GuardsAbilities` trait (a tool gated only by `mcp-guard.abilities` or by `#[RequiresAbility]` without the trait ran anyway). It now answers `-32602` "Tool [x] not found." and the tool never runs; the denial is audited once.
 - JSON-RPC batches: if any `tools/call` in the batch is denied, the whole batch is rejected (`-32600`) and none runs.

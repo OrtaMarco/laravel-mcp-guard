@@ -28,25 +28,39 @@ Requires PHP ≥ 8.3, Laravel 12 or 13, `laravel/mcp` ^1.0. Tested on Laravel 12
 
 ## Install
 
-The package is **not on Packagist yet** and has no tagged release. Install the `main` branch from GitHub by adding
-the repository to your application's `composer.json` as a Composer VCS repository:
+Install the package from Packagist with Composer:
+
+```bash
+composer require ortamarco/laravel-mcp-guard:^0.1.1
+php artisan vendor:publish --tag=mcp-guard-config   # optional
+```
+
+Review the [changelog](CHANGELOG.md) before running `composer update`.
+
+### From a local clone
+
+To try changes to the package inside an application, add your clone as a Composer path repository (adjust the path):
+
+```bash
+composer config repositories.laravel-mcp-guard path ../laravel-mcp-guard
+composer require ortamarco/laravel-mcp-guard:@dev
+```
+
+### From the `main` branch
+
+To use the development branch, add the GitHub repository as a Composer VCS repository:
 
 ```bash
 composer config repositories.laravel-mcp-guard vcs https://github.com/OrtaMarco/laravel-mcp-guard
 composer require ortamarco/laravel-mcp-guard:dev-main
-php artisan vendor:publish --tag=mcp-guard-config   # optional
 ```
 
-`dev-main` follows a moving branch: commit your `composer.lock` to stay on the commit you installed, and review the
-[changelog](CHANGELOG.md) before running `composer update`. You do not need to lower `minimum-stability`.
-
-**In the future (does not work today):** once a version is published on Packagist, the VCS repository will no longer
-be needed and the install will be:
+`dev-main` follows a moving branch: commit your `composer.lock` to stay on the commit you installed. Neither
+alternative requires lowering `minimum-stability`. To go back to the Packagist version:
 
 ```bash
-# NOT AVAILABLE YET: only after the first Packagist release
-composer config --unset repositories.laravel-mcp-guard   # only if you had added it
-composer require ortamarco/laravel-mcp-guard
+composer config --unset repositories.laravel-mcp-guard
+composer require ortamarco/laravel-mcp-guard:^0.1.1
 ```
 
 ## Usage
