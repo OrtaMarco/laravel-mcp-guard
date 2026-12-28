@@ -28,9 +28,25 @@ Requires PHP ≥ 8.3, Laravel 12 or 13, `laravel/mcp` ^1.0. Tested on Laravel 12
 
 ## Install
 
+The package is **not on Packagist yet** and has no tagged release. Install the `main` branch from GitHub by adding
+the repository to your application's `composer.json` as a Composer VCS repository:
+
 ```bash
-composer require ortamarco/laravel-mcp-guard
+composer config repositories.laravel-mcp-guard vcs https://github.com/OrtaMarco/laravel-mcp-guard
+composer require ortamarco/laravel-mcp-guard:dev-main
 php artisan vendor:publish --tag=mcp-guard-config   # optional
+```
+
+`dev-main` follows a moving branch: commit your `composer.lock` to stay on the commit you installed, and review the
+[changelog](CHANGELOG.md) before running `composer update`. You do not need to lower `minimum-stability`.
+
+**In the future (does not work today):** once a version is published on Packagist, the VCS repository will no longer
+be needed and the install will be:
+
+```bash
+# NOT AVAILABLE YET: only after the first Packagist release
+composer config --unset repositories.laravel-mcp-guard   # only if you had added it
+composer require ortamarco/laravel-mcp-guard
 ```
 
 ## Usage

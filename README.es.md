@@ -13,11 +13,30 @@ clase, una llamada denegada no deja rastro y no hay rate limit por token. Este p
 
 Requiere PHP ≥ 8.3, Laravel 12 o 13 y `laravel/mcp` ^1.0.
 
-## Uso
+## Instalación
+
+El paquete **todavía no está en Packagist** ni tiene una versión etiquetada. Instala la rama `main` desde GitHub
+añadiendo el repositorio al `composer.json` de tu aplicación como repositorio VCS de Composer:
 
 ```bash
+composer config repositories.laravel-mcp-guard vcs https://github.com/OrtaMarco/laravel-mcp-guard
+composer require ortamarco/laravel-mcp-guard:dev-main
+php artisan vendor:publish --tag=mcp-guard-config   # opcional
+```
+
+`dev-main` sigue una rama que se mueve: versiona tu `composer.lock` para quedarte en el commit que instalaste y revisa
+el [changelog](CHANGELOG.md) antes de ejecutar `composer update`. No hace falta bajar `minimum-stability`.
+
+**En el futuro (hoy no funciona):** cuando haya una versión publicada en Packagist, el repositorio VCS dejará de ser
+necesario y la instalación será:
+
+```bash
+# AÚN NO DISPONIBLE: solo tras la primera versión en Packagist
+composer config --unset repositories.laravel-mcp-guard   # solo si lo habías añadido
 composer require ortamarco/laravel-mcp-guard
 ```
+
+## Uso
 
 ```php
 #[RequiresAbility('posts:write', 'posts:publish')]   // hacen falta todas
